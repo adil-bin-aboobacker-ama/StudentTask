@@ -71,6 +71,8 @@ The tablet picks up the change the next time the app is opened online (GitHub ca
 ## Try the match features
 - Start a match, enter an answer and close/reopen the app before submitting to check that your draft is restored.
 - Tap **Save & Next** to move through questions. Saved questions show a tick, and the answered count updates at the top.
+- Use the device Back button or **Home** from a quiz, result or Parent settings; each returns to the home screen. Reopen a quiz to check that its draft remains. After submitting, Back must not reopen that quiz.
+- In Chrome’s device toolbar, check widths of 320, 480, 768 and 1280 pixels for sideways scrolling, button size, name wrapping and trophy columns.
 - Submit a match with 21, 24, or 30 points to see the star rewards. Submit a passing match in each subject to complete a day and advance the trophy cabinet.
 - Win a match in one app day and another before 6 am the next day to grow the streak. Skip an app day to see the displayed streak reset; progress and trophies remain.
 - Run `node tests/test.js` to verify the rules and milestones.
