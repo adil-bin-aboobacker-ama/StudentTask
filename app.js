@@ -1,8 +1,10 @@
 const KEY = 'studyBuddy.v1';
 const DRAFT_PREFIX = 'studyBuddy.draft.v1';
+const HISTORY_APP = 'studyBuddy';
 const SUBJECTS = { maths: { name: 'Maths', data: MATHS }, english: { name: 'English', data: ENGLISH } };
 let store = load();
 const app = document.getElementById('app');
+let currentScreen = null;
 
 function load() {
   try {
@@ -41,6 +43,32 @@ function el(tag, props = {}, ...kids) {
 const button = (text, onclick, cls = '') => el('button', { textContent: text, onclick, className: cls, type: 'button' });
 const show = (...nodes) => { app.replaceChildren(...nodes.filter(Boolean)); scrollTo(0, 0); };
 const shuffle = list => list.map(x => [Math.random(), x]).sort((a, b) => a[0] - b[0]).map(p => p[1]);
+function setHistoryScreen(screen, replace = false) {
+  const state = { app: HISTORY_APP, screen };
+  if (replace) history.replaceState(state, '');
+  else history.pushState(state, '');
+}
+function openScreen(screen, render, replace = false) {
+  setHistoryScreen(screen, replace);
+  currentScreen = screen;
+  render();
+}
+function goHome() {
+  const state = history.state;
+  if (state && state.app === HISTORY_APP && state.screen !== 'home') history.back();
+  else home();
+}
+function restoreScreen(event) {
+  const state = event.state;
+  if (!state || state.app !== HISTORY_APP) return;
+  if (currentScreen === 'name') return;
+  if (state.screen === 'home' && currentScreen === 'home') {
+    history.back();
+    return;
+  }
+  if (state.screen !== 'home') history.replaceState({ app: HISTORY_APP, screen: 'home' }, '');
+  home();
+}
 function groupQuestionCards(questions, cards) {
   const groups = [];
   questions.forEach((question, i) => {
@@ -57,6 +85,7 @@ function groupQuestionCards(questions, cards) {
 }
 
 function nameScreen() {
+  currentScreen = 'name';
   const input = el('input', {
     type: 'text',
     maxLength: 30,
@@ -74,6 +103,7 @@ function nameScreen() {
     }
     store.name = name;
     save();
+    setHistoryScreen('home', true);
     home();
     sendReports();
   }, 'primary');
@@ -92,6 +122,7 @@ function nameScreen() {
 }
 
 function home() {
+  currentScreen = 'home';
   const today = appDay(new Date());
   const cards = Object.entries(SUBJECTS).map(([id, sub]) => {
     const st = status(store.subjects[id], today, sub.data.length);
@@ -117,7 +148,7 @@ function home() {
         el('span', { textContent: `${passed} of ${sub.data.length} sets passed` })),
       progress,
       st.state === 'ready'
-        ? button(`${st.retry ? 'Retry this match' : 'Play today’s match'} · Day ${st.set + 1}`, () => quiz(id), `primary ${id}-button`)
+        ? button(`${st.retry ? 'Retry this match' : 'Play today’s match'} · Day ${st.set + 1}`, () => openScreen('quiz', () => quiz(id)), `primary ${id}-button`)
         : el('p', { className: 'status-note', textContent: text }));
   });
   const done = completedDays(store.subjects), pct = firstPercent(store.subjects);
@@ -146,9 +177,10 @@ function home() {
 }
 
 function quiz(id) {
+  currentScreen = 'quiz';
   const sub = SUBJECTS[id], today = appDay(new Date());
   const st = status(store.subjects[id], today, sub.data.length);
-  if (st.state !== 'ready') return home();
+  if (st.state !== 'ready') return goHome();
   const set = sub.data[st.set];
   const key = draftKey(id, st.set, today, st.attemptNo);
   const answers = loadDraft(key, set.questions.length);
@@ -257,7 +289,7 @@ function quiz(id) {
   updateAnswerUI();
   const groups = groupQuestionCards(set.questions, cards);
   show(
-    el('nav', { className: 'screen-nav' }, button('← Home', home, 'link')),
+    el('nav', { className: 'screen-nav' }, button('← Home', goHome, 'link')),
     el('header', { className: 'screen-heading' },
       el('p', { className: 'eyebrow', textContent: `${sub.name} match` }),
       el('h1', { textContent: `Match Day ${st.set + 1}` }),
@@ -274,11 +306,13 @@ function finish(id, setNo, right, draft) {
   const score = right.filter(Boolean).length * MARKS;
   const before = completedDays(store.subjects);
   const outcome = submit(s, today, sub.data.length, score);
-  if (!outcome) return home();
+  if (!outcome) return goHome();
   localStorage.removeItem(draft);
   if (outcome === 'passed') store.streak = recordStreak(store.streak, today);
   if (outcome !== 'retry') queueReport(sub.name, setNo, score, outcome);
   save(); sendReports();
+  setHistoryScreen('result', true);
+  currentScreen = 'result';
   const newBadge = MILESTONES.find(m => before < m && completedDays(store.subjects) >= m);
   const earnedStars = outcome === 'passed' ? starsForScore(score) : 0;
   const reveal = outcome === 'passed' || outcome === 'moveon';
@@ -296,7 +330,7 @@ function finish(id, setNo, right, draft) {
     moveon: 'Match complete! We’ll revisit this one after the other days.'
   }[outcome];
   show(
-    el('nav', { className: 'screen-nav' }, button('← Home', home, 'link')),
+    el('nav', { className: 'screen-nav' }, button('← Home', goHome, 'link')),
     el('section', { className: `card result-card ${outcome}` },
       el('p', { className: 'eyebrow', textContent: 'Match result' }),
       el('h1', { textContent: `${score} Points` }),
@@ -306,8 +340,8 @@ function finish(id, setNo, right, draft) {
     el('h2', { className: 'review-heading', textContent: 'Match review' }),
     set.passage && el('section', { className: 'card passage', textContent: set.passage }),
     ...reviewGroups,
-    outcome === 'retry' ? button('Try again', () => quiz(id), `primary ${id}-button`) : null,
-    button('← Back to Home', home, 'home-action'));
+    outcome === 'retry' ? button('Try again', () => openScreen('quiz', () => quiz(id), true), `primary ${id}-button`) : null,
+    button('← Back to Home', goHome, 'home-action'));
 }
 
 function queueReport(subject, setNo, score, outcome) {
@@ -342,6 +376,8 @@ function settings() {
     if (!pin) return;
     store.pin = pin; save();
   }
+  setHistoryScreen('settings');
+  currentScreen = 'settings';
   const url = el('input', { value: store.url, placeholder: 'https://script.google.com/macros/s/.../exec' });
   const nameInput = el('input', {
     type: 'text',
@@ -354,7 +390,7 @@ function settings() {
   const nameNote = el('p', { className: 'muted', role: 'status' });
   const note = el('p', { textContent: `Reports waiting to be sent: ${store.queue.length}` });
   show(
-    el('nav', { className: 'screen-nav' }, button('← Home', home, 'link')),
+    el('nav', { className: 'screen-nav' }, button('← Home', goHome, 'link')),
     el('header', { className: 'screen-heading' },
       el('p', { className: 'eyebrow', textContent: 'For grown-ups' }),
       el('h1', { textContent: 'Parent settings' })),
@@ -392,13 +428,16 @@ function settings() {
       store.subjects = { maths: newSubject(), english: newSubject() };
       store.queue = [];
       store.streak = { days: 0, lastDay: null };
-      save(); home();
+      save(); goHome();
     }, 'danger'));
 }
 
 addEventListener('online', sendReports);
+addEventListener('popstate', restoreScreen);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) { sendReports(); if (app.querySelector('.badges')) home(); } });
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
 if (navigator.storage && navigator.storage.persist) navigator.storage.persist();
-if (normalizeStudentName(store.name)) home(); else nameScreen();
+const firstScreen = normalizeStudentName(store.name) ? 'home' : 'name';
+history.replaceState({ app: HISTORY_APP, screen: firstScreen }, '');
+if (firstScreen === 'home') home(); else nameScreen();
 sendReports();
